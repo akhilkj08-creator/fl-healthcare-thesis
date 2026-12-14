@@ -1,0 +1,4 @@
+scenario,eps,T,val_ratio,test_ratio,lower,H1
+S0,4.0,50.0,0.957,"0.965 [0.961, 0.972]",0.961,supported
+S1,2.0,50.0,0.955,"0.949 [0.932, 0.960]",0.932,not supported
+S2,,,,,,not supported (no config reaches 0.95 on validation)

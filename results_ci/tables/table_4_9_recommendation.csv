@@ -1,0 +1,4 @@
+algorithm,eps,T,ratio_lo,mb,scenario
+FedAvg,4.0,20.0,0.9563308842004159,0.212,S0
+FedProx,8.0,100.0,0.9526186269511413,1.06,S1
+none,,,,,S2
