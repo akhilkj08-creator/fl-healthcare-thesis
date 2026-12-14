@@ -1,0 +1,7 @@
+scenario,algorithm,plateau_T
+S0,FedAvg,50
+S0,FedProx,50
+S1,FedAvg,50
+S1,FedProx,50
+S2,FedAvg,50
+S2,FedProx,100
