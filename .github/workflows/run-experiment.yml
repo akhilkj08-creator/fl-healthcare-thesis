@@ -1,0 +1,84 @@
+name: Run experiment
+
+on:
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: "Number of random seeds (3 = about 25 min, 20 = full study, about 2.5 h)"
+        default: "3"
+      scenarios:
+        description: "Scenarios, comma separated (S0 = IID, S1 = moderate, S2 = strong skew)"
+        default: "S0,S1,S2"
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install packages
+        run: pip install -r requirements.txt
+
+      - name: Get dataset (use the file in the repository, else download)
+        run: |
+          set -e
+          if [ -f diabetic_data.csv ]; then
+            echo "Using diabetic_data.csv from the repository"
+          else
+            UCI="https://archive.ics.uci.edu/static/public/296/diabetes+130-us+hospitals+for+years+1999-2008.zip"
+            MIRROR="https://raw.githubusercontent.com/lugooe/Diabetes/master/diabetic_data.csv"
+            if curl -fsSL --retry 3 -o data.zip "$UCI" && unzip -o -q data.zip diabetic_data.csv; then
+              echo "Downloaded from UCI"
+            else
+              echo "UCI download failed, using public GitHub copy"
+              curl -fsSL --retry 3 -o diabetic_data.csv "$MIRROR"
+            fi
+          fi
+          python - <<'PY'
+          import pandas as pd
+          d = pd.read_csv("diabetic_data.csv", low_memory=False)
+          print(d.shape, (d.readmitted == "<30").sum())
+          assert d.shape[0] == 101766, "unexpected number of rows"
+          PY
+
+      - name: Run the federated learning experiment
+        run: |
+          python fl_experiment.py run --data diabetic_data.csv \
+            --seeds "${{ github.event.inputs.seeds }}" \
+            --only "${{ github.event.inputs.scenarios }}" --out ci_results
+
+      - name: Analyse
+        run: python fl_experiment.py analyse --out ci_results
+
+      - name: Show results on the run page
+        run: |
+          {
+            echo "## Experiment results (${{ github.event.inputs.seeds }} seeds, scenarios ${{ github.event.inputs.scenarios }})"
+            cat ci_results/summary.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save files as a download
+        uses: actions/upload-artifact@v4
+        with:
+          name: experiment-results
+          path: ci_results
+
+      - name: Publish tables and figures to the repository
+        run: |
+          rm -rf results_ci && mkdir results_ci
+          cp -r ci_results/tables ci_results/figures ci_results/summary.md results_ci/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results_ci
+          git commit -m "Add experiment results from GitHub Actions" || echo "nothing to commit"
+          git push
